@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>14 つながり地図</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Murecho:wght@600;800&family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="visual.css">
+<style>
+/* つながり地図：1枚の図に4つの流れを重ねて再生する */
+.times{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.time{border-radius:14px;padding:16px;background:var(--bg);display:flex;flex-direction:column;gap:6px;text-align:center;align-items:center;min-width:0}
+.time .ic{width:40px;height:40px;color:var(--accent)}
+.time b{font-family:var(--f-display);font-weight:800;font-size:1.15rem}
+.time span{font-size:.85rem;color:var(--muted)}
+.time.t1{background:var(--violet-soft)} .time.t1 .ic{color:var(--violet)}
+.time.t2{background:var(--warn-soft)} .time.t2 .ic{color:var(--warn)}
+.time.t3{background:var(--ok-soft)} .time.t3 .ic{color:var(--ok)}
+.times-arrow{display:flex;justify-content:center;color:var(--muted);font-size:.8rem;margin-top:8px}
+@media (max-width:600px){.times{grid-template-columns:1fr}}
+
+.views{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.views button{display:flex;gap:8px;align-items:center;border:2px solid var(--rule);background:var(--sheet);border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer;font-size:.92rem}
+.views button .ic{width:20px;height:20px}
+.views button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+.player{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.player button{border:0;border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer;background:var(--accent);color:var(--accent-ink)}
+.player button:disabled{opacity:.35;cursor:default}
+.player .cap{flex:1;min-width:180px;font-weight:800;font-size:1.05rem;display:flex;gap:10px;align-items:center}
+.player .cap .k{font-family:var(--f-mono);font-size:.8rem;color:var(--muted);font-weight:600;white-space:nowrap}
+
+.mapfig{overflow-x:auto;border:1px solid var(--rule);border-radius:14px;background:var(--bg);padding:8px}
+.mapfig svg{display:block;width:100%;min-width:660px;height:auto}
+.mapfig text{font-family:var(--f-body);fill:var(--ink)}
+.frame rect{fill:none;stroke:var(--rule);stroke-width:2;stroke-dasharray:6 5}
+.frame text{font-size:13px;font-weight:700;fill:var(--muted)}
+.frame.on rect{stroke:var(--accent)} .frame.on text{fill:var(--accent)}
+.node{cursor:pointer}
+.node rect{fill:var(--sheet);stroke:var(--rule);stroke-width:2;transition:fill .2s,stroke .2s}
+.node .t{font-size:13px;font-weight:700}
+.node .s{font-size:11px;fill:var(--muted)}
+.node.mine rect{stroke:var(--ok)}
+.node.on rect{fill:var(--accent-soft);stroke:var(--accent);stroke-width:3}
+.node.sel rect{fill:var(--warn-soft);stroke:var(--warn);stroke-width:3}
+.node.dim,.frame.dim{opacity:.3}
+.node:focus{outline:none}
+.node:focus-visible rect{stroke:var(--warn);stroke-width:4}
+.edge path{fill:none;stroke:var(--muted);stroke-width:2;opacity:.25}
+.edge .lb rect{fill:var(--bg)}
+.edge .lb text{font-size:11px;fill:var(--muted)}
+.edge .lb{opacity:0}
+.edge.done path{opacity:.8;stroke:var(--accent)}
+.edge.done .lb{opacity:1}
+.edge.cur path{opacity:1;stroke:var(--accent);stroke-width:3.5}
+.edge.cur .lb{opacity:1} .edge.cur .lb text{fill:var(--accent);font-weight:700}
+.edge.rel path{opacity:1;stroke:var(--warn);stroke-width:3.5}
+.edge.rel .lb{opacity:1} .edge.rel .lb text{fill:var(--warn);font-weight:700}
+.edge.hide{display:none}
+@media (prefers-reduced-motion:no-preference){.edge.cur path{stroke-dasharray:9 7;animation:flow 1s linear infinite}}
+.badge rect{fill:var(--warn-soft);stroke:var(--warn);stroke-width:1.5}
+.badge text{font-size:11px;font-weight:700;fill:var(--warn);font-family:var(--f-mono)}
+.badge.on rect{fill:var(--warn);} .badge.on text{fill:var(--sheet)}
+.dot{fill:var(--warn)}
+.legend-m{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.8rem;color:var(--muted);margin-top:8px}
+.legend-m span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;border:2px solid var(--c);margin-right:6px;vertical-align:-2px}
+
+.info{margin-top:12px;display:grid;grid-template-columns:auto 1fr;gap:14px;background:var(--sheet);border:2px solid var(--warn);border-radius:14px;padding:14px 16px}
+.info .ic{width:40px;height:40px;color:var(--warn)}
+.info h3{font-size:1.1rem}
+.info .like-l{font-size:.85rem;color:var(--muted)}
+.info .role{font-weight:700;margin:4px 0 8px}
+.rels{display:flex;flex-wrap:wrap;gap:6px}
+.rels button{border:1px solid var(--rule);background:var(--bg);border-radius:999px;padding:4px 12px;font-size:.82rem;cursor:pointer}
+.rels button b{color:var(--accent)}
+.rels .vw{font-size:.7rem;color:var(--muted);margin-left:4px}
+.hint{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--muted);margin-top:10px}
+</style>
+</head>
+<body>
+<div class="topbar"><div class="wrap"><a href="00-index.html">← 目次</a><span class="crumb">14 つながり地図</span><a href="13-java-spring-war.html">13章へ</a></div><div class="progress"></div></div>
+
+<header class="hero"><div class="wrap">
+  <div class="no">14</div>
+  <div><div class="eyebrow">CHAPTER 14 ・ 全体を1枚で</div><h1>つながり地図</h1></div>
+  <div class="tldr">
+    <div><svg class="ic"><use href="#i-layers"/></svg>部品は同じ、時間が3つ</div>
+    <div><svg class="ic"><use href="#i-play"/></svg>流れを選んで再生する</div>
+    <div><svg class="ic"><use href="#i-hand"/></svg>押すと関係が光る</div>
+  </div>
+</div></header>
+
+<main class="wrap">
+
+  <section class="scene" id="times">
+    <div class="scene-h"><svg class="ic"><use href="#i-clock"/></svg><div><span class="tag">STEP 1</span><h2>まず「3つの時間」</h2></div></div>
+    <div class="times">
+      <div class="time t1"><svg class="ic"><use href="#i-wrench"/></svg><b>① 作る</b><span>ソース → WAR</span><span>開発のPCで</span></div>
+      <div class="time t2"><svg class="ic"><use href="#i-play"/></svg><b>② 起きる</b><span>WAR → Bean準備</span><span>サーバ起動の数秒</span></div>
+      <div class="time t3"><svg class="ic"><use href="#i-browser"/></svg><b>③ 使う</b><span>打刻 → DB</span><span>毎日・毎回</span></div>
+    </div>
+    <p class="say">混乱の多くは、この3つが混ざることから起きます。下の図で1つずつ再生してください。</p>
+  </section>
+
+  <section class="scene" id="map">
+    <div class="scene-h"><svg class="ic"><use href="#i-route"/></svg><div><span class="tag">STEP 2</span><h2>流れを選んで再生</h2></div></div>
+    <div class="views" role="group" aria-label="流れを選ぶ">
+      <button type="button" data-view="build"><svg class="ic"><use href="#i-wrench"/></svg>① 作る</button>
+      <button type="button" data-view="boot"><svg class="ic"><use href="#i-leaf"/></svg>② 起動とBean</button>
+      <button type="button" data-view="req"><svg class="ic"><use href="#i-browser"/></svg>③ 打刻の流れ</button>
+      <button type="button" data-view="logs"><svg class="ic"><use href="#i-log"/></svg>④ ログの場所</button>
+    </div>
+    <div class="player">
+      <button type="button" id="prev">←</button>
+      <button type="button" id="play">▶ 再生</button>
+      <button type="button" id="next">→</button>
+      <div class="cap" aria-live="polite"><span class="k" id="count">1/1</span><span id="cap">…</span></div>
+    </div>
+    <div class="mapfig"><svg id="map-svg" viewBox="0 0 900 590" role="img" aria-label="勤怠システムの部品と、そのつながりの図"></svg></div>
+    <div class="legend-m"><span style="--c:var(--ok)">緑の枠＝自社が書く</span><span style="--c:var(--rule)">灰色の枠＝借りた部品・道具</span><span style="--c:var(--warn)">押した部品とその関係</span></div>
+    <div class="info" id="info" hidden>
+      <svg class="ic"><use href="#i-hand"/></svg>
+      <div>
+        <h3 id="i-title"></h3>
+        <div class="like-l" id="i-like"></div>
+        <div class="role" id="i-role"></div>
+        <div class="rels" id="i-rels"></div>
+      </div>
+    </div>
+    <p class="hint"><svg class="ic"><use href="#i-hand"/></svg>図の四角を押すと、つながっている相手と関係が出ます。</p>
+  </section>
+
+  <section class="scene" id="bean">
+    <div class="scene-h"><svg class="ic"><use href="#i-leaf"/></svg><div><span class="tag">STEP 3</span><h2>Beanを1枚で</h2></div></div>
+    <div class="fig">
+      <svg viewBox="0 0 760 250" style="min-width:570px;max-width:760px" role="img" aria-label="スキャンで@付きクラスを見つけ、newして棚に置き、型が合う所へ手渡す">
+        <rect class="box-bg" x="10" y="30" width="200" height="190" rx="12"/>
+        <text x="110" y="58" text-anchor="middle" font-size="14" font-weight="700">① 探す（スキャン）</text>
+        <text x="30" y="92" font-size="12" font-family="monospace" class="t-ok">@Controller ✓</text>
+        <text x="30" y="118" font-size="12" font-family="monospace" class="t-ok">@Service ✓</text>
+        <text x="30" y="144" font-size="12" font-family="monospace" class="t-ok">@Mapper ✓</text>
+        <text x="30" y="170" font-size="12" font-family="monospace" class="t-muted">印なし ✗</text>
+        <text x="30" y="204" font-size="11" class="t-muted">起点フォルダの下だけ</text>
+        <path class="line-accent flowing" d="M214 125 H262"/>
+        <rect class="box-warn" x="266" y="30" width="220" height="190" rx="12"/>
+        <text x="376" y="58" text-anchor="middle" font-size="14" font-weight="700">② 作って棚へ ＝ Bean</text>
+        <rect class="box-bg" x="286" y="76" width="180" height="30" rx="6"/><text x="376" y="96" text-anchor="middle" font-size="12">PunchController</text>
+        <rect class="box-bg" x="286" y="112" width="180" height="30" rx="6"/><text x="376" y="132" text-anchor="middle" font-size="12">PunchService</text>
+        <rect class="box-bg" x="286" y="148" width="180" height="30" rx="6"/><text x="376" y="168" text-anchor="middle" font-size="12">PunchMapper</text>
+        <text x="376" y="204" text-anchor="middle" font-size="11" class="t-muted">各1個をみんなで共有</text>
+        <path class="line-accent flowing" d="M490 125 H538"/>
+        <rect class="box-ok" x="542" y="30" width="208" height="190" rx="12"/>
+        <text x="646" y="58" text-anchor="middle" font-size="14" font-weight="700">③ 手渡す（注入）</text>
+        <text x="646" y="96" text-anchor="middle" font-size="12">Controller「Serviceが欲しい」</text>
+        <text x="646" y="124" text-anchor="middle" font-size="18" class="t-accent">↑</text>
+        <text x="646" y="150" text-anchor="middle" font-size="12">棚から同じ型を渡す</text>
+        <text x="646" y="204" text-anchor="middle" font-size="11" class="t-muted">new は書かない</text>
+      </svg>
+    </div>
+    <p class="say">Bean＝Springが new して預かる部品。地図の「② 起動とBean」で動きを再生できます。</p>
+  </section>
+
+  <section class="scene" id="quiz">
+    <div class="scene-h"><svg class="ic"><use href="#i-question"/></svg><div><span class="tag">QUIZ</span><h2>関係を言えるか</h2></div></div>
+    <div class="flips">
+      <details class="flip"><summary>Service と Mapper の関係は？</summary><div class="a">ServiceがMapperに読み書きを頼む。MapperはSpringが注入。</div></details>
+      <details class="flip"><summary>DataSource は誰に何を貸す？</summary><div class="a">MapperにDB接続を貸す。足りないと接続待ちになる。</div></details>
+      <details class="flip"><summary>Bean はいつ作られる？</summary><div class="a">② 起動のとき。打刻のたびではない。</div></details>
+      <details class="flip"><summary>WAR はどの時間の話？</summary><div class="a">① 作るでできて、② 起動でTomcatが開く。</div></details>
+    </div>
+  </section>
+
+  <nav class="pager"><a class="prev" href="13-java-spring-war.html"><span>← 前の章</span>13 Java・Spring・WAR・JAR</a><a class="next" href="00-index.html"><span>次へ →</span>00 目次</a></nav>
+</main>
+<footer class="wrap">SE成長ガイド 図解版</footer>
+<script src="visual.js"></script>
+<script>
+(function(){
+  "use strict";
+  var NS = "http://www.w3.org/2000/svg";
+  var svg = document.getElementById("map-svg");
+
+  /* ---- 部品（位置・名前・役割・たとえ） ---- */
+  var F = {
+    tomcat:{x:320,y:30,w:420,h:458,t:"Tomcat（WARを動かす厨房）",frame:true,role:"WARを開いて動かし、注文にコックを割り当てる",like:"厨房"},
+    spring:{x:338,y:66,w:384,h:404,t:"Spring（Beanの棚）",frame:true,role:"部品（Bean）を作って棚に置き、必要な所へ渡す",like:"備品係と備品棚"}
+  };
+  var N = {
+    browser:{x:20,y:206,w:120,h:64,t:"ブラウザ",s:"画面",role:"画面を出し、注文（HTTP）を送る",like:"お客さん"},
+    apache:{x:170,y:206,w:120,h:64,t:"Apache",s:"受付",role:"URLを見てTomcatへ振り分け、記録する",like:"受付係"},
+    ds:{x:356,y:104,w:166,h:56,t:"DispatcherServlet",s:"Springの振り分け",role:"URLに合うControllerを呼ぶ",like:"案内係"},
+    ctl:{x:356,y:196,w:166,h:56,t:"Controller",s:"窓口（自社）",role:"受け取り、確かめ、Serviceへ渡す",like:"窓口の職員",mine:true},
+    svc:{x:356,y:288,w:166,h:56,t:"Service",s:"業務ルール（自社）",role:"残業・締めなどを判定して計算する",like:"審査担当",mine:true},
+    map:{x:356,y:380,w:166,h:56,t:"Mapper",s:"SQL係（自社）",role:"JavaとSQLをつなぎ、結果を詰め替える",like:"倉庫係",mine:true},
+    prop:{x:542,y:104,w:166,h:56,t:"設定ファイル",s:"application.properties",role:"DBの場所などを書いておく",like:"設定メモ",mine:true},
+    tx:{x:542,y:288,w:166,h:56,t:"TransactionManager",s:"取消係（自動）",role:"BEGIN・COMMIT・ROLLBACKを出す",like:"取消係"},
+    dsrc:{x:542,y:380,w:166,h:56,t:"DataSource",s:"DB接続の貸出",role:"DB接続を貸し出す（中身はHikariCP）",like:"鍵の貸出窓口"},
+    db:{x:770,y:378,w:118,h:60,t:"PostgreSQL",s:"DB",role:"データを保存する",like:"倉庫"},
+    lib:{x:20,y:412,w:140,h:56,t:"部品jar",s:"Spring・ドライバ",role:"他人が作った部品。Nexusから届く",like:"市販の部品"},
+    src:{x:20,y:516,w:140,h:56,t:"ソース",s:".java・pom.xml",role:"自社が書いたコードと部品の注文書",like:"設計図",mine:true},
+    mvn:{x:190,y:516,w:110,h:56,t:"Maven",s:"ビルド",role:"コンパイルし、部品と一緒に箱詰め",like:"梱包係"},
+    war:{x:350,y:516,w:150,h:56,t:"kintai.war",s:"アプリの箱",role:"自社のclassと部品jarを詰めたzip",like:"お弁当一式"}
+  };
+  var ALL = {}; Object.keys(F).forEach(function(k){ALL[k]=F[k];}); Object.keys(N).forEach(function(k){ALL[k]=N[k];});
+
+  /* ---- 4つの流れ ---- */
+  var V = {
+    build:{name:"① 作る",edges:[["src","mvn","コンパイル"],["lib","mvn","部品を集める"],["mvn","war","箱に詰める"],["war","tomcat","webapps/へ"]],
+      steps:[{n:["src"],c:"自社のソースと注文書"},{e:0,c:".java を .class に変換"},{e:1,c:"注文書の部品をNexusから"},{e:2,c:"kintai.war ができる"},{e:3,c:"サーバのTomcatに置く"}]},
+    boot:{name:"② 起動",edges:[["war","tomcat","展開"],["prop","dsrc","接続先を読む"],["dsrc","map","注入"],["map","svc","注入"],["tx","svc","見張る"],["svc","ctl","注入"],["ctl","ds","URL表に登録"]],
+      steps:[{n:["war"],c:"WARが置いてある"},{e:0,c:"TomcatがWARを開く"},{f:["spring"],c:"Springが目を覚ます"},{n:["ctl","svc","map"],c:"@付きクラスを探す＝スキャン"},{n:["ctl","svc","map","dsrc","tx","ds"],c:"newして棚へ＝Bean"},{e:1,c:"設定からDB接続を作る"},{e:2,c:"Mapperへ接続を注入"},{e:3,c:"ServiceへMapperを注入"},{e:4,c:"取消係がServiceを見張る"},{e:5,c:"ControllerへServiceを注入"},{e:6,c:"URL表が完成。開店"}]},
+    req:{name:"③ 打刻",edges:[["browser","apache","HTTP"],["apache","ds","転送"],["ds","ctl","URLで選ぶ"],["ctl","svc","依頼"],["svc","map","読む・書く"],["map","dsrc","接続を借りる"],["dsrc","db","SQL"]],
+      steps:[{n:["browser"],c:"打刻ボタンを押す"},{e:0,c:"封筒（HTTP）を送る"},{e:1,c:"/kintai はTomcatへ"},{e:2,c:"URLに合う窓口を選ぶ"},{e:3,c:"業務ルールへ依頼"},{e:4,c:"SQL係に読み書きを頼む"},{e:5,c:"DB接続を1本借りる"},{e:6,c:"SQLを実行して保存"},{n:["browser"],c:"結果が逆順に戻り画面へ"}]},
+    logs:{name:"④ ログ",edges:[],
+      badges:[["browser","F12",0,-22],["apache","access_log",0,-22],["tomcat","catalina.out",290,4],["svc","app.log",108,-14],["map","SQLログ",108,-14],["db","postgresql.log",0,-22]],
+      steps:[{b:0,c:"F12：画面側の通信と時間"},{b:1,c:"access_log：誰が・いつ・どのURL"},{b:2,c:"catalina.out：起動と例外"},{b:3,c:"app.log：業務処理とエラー"},{b:4,c:"SQLログ：実行したSQLと値"},{b:5,c:"postgresql.log：遅いSQL・ロック"}]}
+  };
+
+  function el(tag, attrs, parent){ var e=document.createElementNS(NS,tag); for(var k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
+  function txt(parent, x, y, s, cls, anchor){ var t=el("text",{x:x,y:y,class:cls||"","text-anchor":anchor||"middle"},parent); t.textContent=s; return t; }
+
+  var defs = el("defs",{},svg);
+  var mk = el("marker",{id:"arw",viewBox:"0 0 10 10",refX:"9",refY:"5",markerWidth:"7",markerHeight:"7",orient:"auto-start-reverse"},defs);
+  el("path",{d:"M0 0 L10 5 L0 10 z",style:"fill:var(--accent)"},mk);
+
+  var gFrames=el("g",{},svg), gEdges=el("g",{},svg), gNodes=el("g",{},svg), gBadges=el("g",{},svg);
+  var dot=el("circle",{r:"7",class:"dot",cx:"-20",cy:"-20"},svg);
+
+  Object.keys(F).forEach(function(k){
+    var f=F[k], g=el("g",{class:"frame","data-id":k},gFrames);
+    el("rect",{x:f.x,y:f.y,width:f.w,height:f.h,rx:"14"},g);
+    txt(g,f.x+14,f.y+20,f.t,"","start");
+    f.g=g;
+  });
+  Object.keys(N).forEach(function(k){
+    var n=N[k], g=el("g",{class:"node"+(n.mine?" mine":""),"data-id":k,tabindex:"0",role:"button","aria-label":n.t+"："+n.role},gNodes);
+    el("rect",{x:n.x,y:n.y,width:n.w,height:n.h,rx:"10"},g);
+    txt(g,n.x+n.w/2,n.y+n.h/2-3,n.t,"t");
+    txt(g,n.x+n.w/2,n.y+n.h/2+15,n.s,"s");
+    n.g=g;
+    g.addEventListener("click",function(ev){ev.stopPropagation();select(k);});
+    g.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();select(k);}});
+  });
+  /* フレームのラベル部分も押せるように */
+  Object.keys(F).forEach(function(k){ F[k].g.querySelector("text").style.cursor="pointer"; F[k].g.querySelector("text").addEventListener("click",function(ev){ev.stopPropagation();select(k);}); });
+
+  function center(o){ return [o.x+o.w/2, o.y+o.h/2]; }
+  function edgePoint(o, tx, ty){
+    var c=center(o), dx=tx-c[0], dy=ty-c[1];
+    if(o.frame){ /* フレームは外周の上下左右で交わる点 */ }
+    var sx = dx===0?Infinity:(o.w/2)/Math.abs(dx), sy = dy===0?Infinity:(o.h/2)/Math.abs(dy), s=Math.min(sx,sy);
+    return [c[0]+dx*s, c[1]+dy*s];
+  }
+  function line(a,b){
+    var A=ALL[a], B=ALL[b], ca=center(A), cb=center(B);
+    /* 入れ子（WAR→Tomcat、Tomcat→Spring）は外側の枠の下辺／上辺に向ける */
+    if(B.frame && ca[0]>=B.x && ca[0]<=B.x+B.w && (ca[1]<B.y||ca[1]>B.y+B.h)) cb=[ca[0], ca[1]>B.y+B.h? B.y+B.h : B.y];
+    if(A.frame && B.frame){ return [[A.x+A.w-40, A.y+A.h/2-80],[B.x+B.w-6, A.y+A.h/2-80]]; }
+    var p1 = A.frame? [ca[0],ca[1]] : edgePoint(A, cb[0], cb[1]);
+    var p2 = B.frame? cb : edgePoint(B, ca[0], ca[1]);
+    if(B.frame){ p2=[cb[0], cb[1]+(ca[1]>cb[1]?4:-4)]; }
+    return [p1,p2];
+  }
+
+  /* すべての流れの線を作る（表示は流れごとに切り替え） */
+  var EL=[];
+  Object.keys(V).forEach(function(vk){
+    V[vk].edges.forEach(function(e,i){
+      var pts=line(e[0],e[1]), g=el("g",{class:"edge hide","data-view":vk,"data-i":i},gEdges);
+      el("path",{d:"M"+pts[0][0]+" "+pts[0][1]+" L"+pts[1][0]+" "+pts[1][1],"marker-end":"url(#arw)"},g);
+      var mx=(pts[0][0]+pts[1][0])/2, my=(pts[0][1]+pts[1][1])/2, lb=el("g",{class:"lb"},g);
+      var w=e[2].length*11+12;
+      el("rect",{x:mx-w/2,y:my-10,width:w,height:18,rx:"5"},lb);
+      txt(lb,mx,my+3,e[2]);
+      EL.push({v:vk,i:i,a:e[0],b:e[1],label:e[2],g:g,p:pts});
+    });
+  });
+  var BD=[];
+  V.logs.badges.forEach(function(b,i){
+    var o=ALL[b[0]], x=o.x+(b[2]||0), y=o.y+(b[3]||0), w=b[1].length*7.4+14, g=el("g",{class:"badge"},gBadges);
+    el("rect",{x:x,y:y,width:w,height:20,rx:"10"},g);
+    txt(g,x+w/2,y+14,b[1]);
+    g.style.display="none";
+    BD.push({g:g,node:b[0]});
+  });
+
+  /* ---- 再生の状態 ---- */
+  var view="req", step=0, timer=null, selected=null;
+  var capEl=document.getElementById("cap"), cntEl=document.getElementById("count");
+  var bPrev=document.getElementById("prev"), bNext=document.getElementById("next"), bPlay=document.getElementById("play");
+
+  function nodesOfView(vk){
+    var s={}, v=V[vk];
+    v.edges.forEach(function(e){s[e[0]]=1;s[e[1]]=1;});
+    v.steps.forEach(function(st){(st.n||[]).forEach(function(n){s[n]=1;}); if(st.b!=null) s[V.logs.badges[st.b][0]]=1;});
+    if(vk==="logs") V.logs.badges.forEach(function(b){s[b[0]]=1;});
+    return s;
+  }
+  function moveDot(p){
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(!p || reduce){ dot.setAttribute("cx","-20"); dot.setAttribute("cy","-20"); return; }
+    var t0=null;
+    function f(ts){ if(!t0)t0=ts; var k=Math.min(1,(ts-t0)/700);
+      dot.setAttribute("cx",p[0][0]+(p[1][0]-p[0][0])*k); dot.setAttribute("cy",p[0][1]+(p[1][1]-p[0][1])*k);
+      if(k<1) requestAnimationFrame(f); }
+    requestAnimationFrame(f);
+  }
+  function render(){
+    var v=V[view], st=v.steps[step], inView=nodesOfView(view);
+    document.querySelectorAll(".views button").forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-view")===view?"true":"false");});
+    var lit={};
+    (st.n||[]).forEach(function(n){lit[n]=1;});
+    (st.f||[]).forEach(function(n){lit[n]=1;});
+    var curEdge=null;
+    EL.forEach(function(e){
+      var cls="edge";
+      if(e.v!==view && !(view==="logs" && e.v==="req")) cls+=" hide";
+      else if(view==="logs") cls+="";
+      else {
+        var doneIdx=-1; for(var j=0;j<=step;j++){ if(v.steps[j].e!=null) doneIdx=Math.max(doneIdx,v.steps[j].e); }
+        if(st.e===e.i){ cls+=" cur"; curEdge=e; lit[e.a]=1; lit[e.b]=1; }
+        else if(e.i<=doneIdx) cls+=" done";
+      }
+      if(selected && (e.a===selected||e.b===selected) && !/hide/.test(cls)) cls+=" rel";
+      e.g.setAttribute("class",cls);
+    });
+    BD.forEach(function(b,i){ b.g.style.display = view==="logs"?"":"none"; b.g.setAttribute("class","badge"+(view==="logs"&&st.b===i?" on":"")); if(view==="logs"&&st.b===i) lit[b.node]=1; });
+    Object.keys(N).forEach(function(k){
+      var c="node"+(N[k].mine?" mine":"");
+      if(k===selected) c+=" sel"; else if(lit[k]) c+=" on"; else if(!inView[k]) c+=" dim";
+      N[k].g.setAttribute("class",c);
+    });
+    Object.keys(F).forEach(function(k){
+      var c="frame"; if(k===selected||lit[k]) c+=" on"; F[k].g.setAttribute("class",c);
+    });
+    capEl.textContent=st.c;
+    cntEl.textContent=(step+1)+"/"+v.steps.length+" "+v.name;
+    bPrev.disabled=step===0; bNext.disabled=step===v.steps.length-1;
+    moveDot(curEdge?curEdge.p:null);
+  }
+  function go(n){ step=Math.max(0,Math.min(V[view].steps.length-1,n)); render(); }
+  function stop(){ if(timer){clearInterval(timer);timer=null;} bPlay.textContent="▶ 再生"; }
+  function setView(vk){ stop(); view=vk; step=0; render(); }
+
+  bPrev.addEventListener("click",function(){stop();go(step-1);});
+  bNext.addEventListener("click",function(){stop();go(step+1);});
+  bPlay.addEventListener("click",function(){
+    if(timer){stop();return;}
+    if(step>=V[view].steps.length-1) step=-1;
+    bPlay.textContent="❚❚ 停止";
+    go(step+1);
+    timer=setInterval(function(){ if(step>=V[view].steps.length-1){stop();return;} go(step+1); },1700);
+  });
+  document.querySelectorAll(".views button").forEach(function(b){ b.addEventListener("click",function(){setView(b.getAttribute("data-view"));}); });
+
+  /* ---- 押した部品の関係を出す ---- */
+  var info=document.getElementById("info");
+  function select(k){
+    selected = (selected===k)? null : k;
+    if(!selected){ info.hidden=true; render(); return; }
+    var o=ALL[k];
+    document.getElementById("i-title").textContent=o.t;
+    document.getElementById("i-like").textContent="たとえ："+o.like;
+    document.getElementById("i-role").textContent=o.role;
+    var box=document.getElementById("i-rels"); box.innerHTML="";
+    var seen={};
+    EL.forEach(function(e){
+      if(e.a!==k && e.b!==k) return;
+      var other=e.a===k?e.b:e.a, key=other+e.label+e.v; if(seen[key])return; seen[key]=1;
+      var btn=document.createElement("button"); btn.type="button";
+      btn.innerHTML=(e.a===k?"→ ":"← ")+"<b></b> "+"<span class='lbl'></span><span class='vw'></span>";
+      btn.querySelector("b").textContent=ALL[other].t.replace(/（.*）/,"");
+      btn.querySelector(".lbl").textContent=e.label;
+      btn.querySelector(".vw").textContent=V[e.v].name;
+      btn.addEventListener("click",function(){ setView(e.v); selected=null; select(other); });
+      box.appendChild(btn);
+    });
+    V.logs.badges.forEach(function(b){ if(b[0]===k){ var s=document.createElement("button"); s.type="button"; s.innerHTML="ログ <b></b><span class='vw'>④ ログ</span>"; s.querySelector("b").textContent=b[1]; s.addEventListener("click",function(){setView("logs");}); box.appendChild(s);} });
+    if(!box.children.length){ box.textContent="（この部品は枠として他を包んでいます）"; }
+    info.hidden=false;
+    render();
+  }
+  svg.addEventListener("click",function(){ if(selected){ selected=null; info.hidden=true; render(); } });
+
+  render();
+})();
+</script>
+</body>
+</html>
